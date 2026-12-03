@@ -26,7 +26,7 @@ chart_version="$($versions get "$harbor_minor" chartVersion)"
 extra_values="$($versions get "$harbor_minor" values)"
 node_port=30002
 upstream_node_port=30005
-upstream_image="ghcr.io/distribution/distribution:3.1.2@sha256:d106962e6fe3fa69c178cec77eeeee5edb626b8df6535b7bd6b95e658a0a5ca9"
+upstream_image="ghcr.io/distribution/distribution:3.1.3@sha256:5bb10f54a7e9514330ae157e759c05e00f9a214a563fde1c304d51b48af7daf7"
 admin_password="Harbor12345"
 env_file="build/harbor/${cluster}.env"
 mkdir -p build/harbor
