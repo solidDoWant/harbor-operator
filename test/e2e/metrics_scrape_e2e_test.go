@@ -24,7 +24,7 @@ const (
 	// The metrics Service of the release test/e2e/up.sh installs.
 	metricsURL = "https://harbor-operator-metrics." + operatorNamespace + ".svc:8443/metrics"
 	// Pinned by digest; quay.io publishes the curl project's image.
-	curlImage = "quay.io/curl/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
+	curlImage = "quay.io/curl/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 )
 
 // scrape runs curl in a pod with the service account's token and returns the
