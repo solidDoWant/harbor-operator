@@ -20,5 +20,5 @@
   chart: harbor
   repo: https://helm.goharbor.io
   # renovate: datasource=helm depName=harbor registryUrl=https://helm.goharbor.io
-  chartVersion: "1.18.4"
+  chartVersion: "1.18.6"
   values: test/harbor/values-2.14.yaml
