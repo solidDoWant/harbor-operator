@@ -434,6 +434,18 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 		return r.deleteFailed(ctx, schedule, reason, err.Error())
 	}
 
+	// Harbor can answer 404 while it stops the job of a schedule it has just set, and then keeps the schedule, so the
+	// schedule counts as removed only when Harbor no longer has it.
+	remaining, err := harborClient.GetScanAllSchedule(ctx)
+	if err != nil {
+		reason, _ := harbor.MapError(err)
+		return r.deleteFailed(ctx, schedule, reason, err.Error())
+	}
+
+	if remaining != nil {
+		return r.deleteFailed(ctx, schedule, harborv1alpha1.ReasonDeleteBlocked, "Harbor still has the scan-all schedule after the request to remove it")
+	}
+
 	_, cron := desiredScanAllSchedule(schedule)
 	recordDeleted(r.Recorder, schedule, scanAllScheduleWhat, cron)
 
