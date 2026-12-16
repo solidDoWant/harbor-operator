@@ -22,6 +22,10 @@ harbor-operator is a Kubernetes operator that configures an existing Harbor regi
 
 - Every kind is in the `harbor` category, so `kubectl get harbor -A` lists all of them, and every kind has a short name. ([#187](https://github.com/solidDoWant/harbor-operator/pull/187), [#213](https://github.com/solidDoWant/harbor-operator/pull/213))
 
+### Security
+
+- The operator is built with Go 1.27.5 and `golang.org/x/net` 0.64.0. This fixes advisories in Go's HTTP, multipart and JSON code that the operator could reach. ([#216](https://github.com/solidDoWant/harbor-operator/pull/216))
+
 ### Fixes
 
 - A robot replaced through a system-robot connection is no longer replaced a second time from a stale cached read. Before, that could leave the robot's Secret with a secret Harbor no longer accepted. ([#197](https://github.com/solidDoWant/harbor-operator/pull/197))
@@ -29,6 +33,13 @@ harbor-operator is a Kubernetes operator that configures an existing Harbor regi
 Internal work: CI and releases run on the shared Tekton Pipelines instead of GitHub Actions, with more build CPUs and a rebuilt build cache; the test harness retries kind cluster creation on host port conflicts and a test retries finalizer removal; the test Harbor has a stand-in scanner; and the project's agents act as the GitHub App through githubgate interception and read bot authors correctly ([#193](https://github.com/solidDoWant/harbor-operator/pull/193), [#196](https://github.com/solidDoWant/harbor-operator/pull/196), [#203](https://github.com/solidDoWant/harbor-operator/pull/203), [#204](https://github.com/solidDoWant/harbor-operator/pull/204), [#206](https://github.com/solidDoWant/harbor-operator/pull/206), [#207](https://github.com/solidDoWant/harbor-operator/pull/207), [#213](https://github.com/solidDoWant/harbor-operator/pull/213)).
 
 ### Known issues
+
+`govulncheck` reports two advisories in libraries that the operator includes, the same as in 0.4.0. The operator does not call the affected code, for the reasons below.
+
+- GO-2026-6443 (`google.golang.org/grpc`, server crash): the risk applies to a gRPC server. The operator runs no gRPC server. The package is only linked in through Kubernetes libraries.
+- GO-2026-6094 (`github.com/google/cel-go`, private JSON fields): the risk applies to programs that pass their own Go types to CEL. The operator does not do this. The package is only linked in through Kubernetes libraries.
+
+Open bugs:
 
 - If the operator's status write fails right after it creates a registry in Harbor, the `HarborRegistry` can show `AlreadyExists` for its own registry. ([#198](https://github.com/solidDoWant/harbor-operator/issues/198))
 - A robot that shows `SecretConflict` does not try again at once when the conflicting Secret is deleted. It stays in conflict until its next resync or until the operator restarts. ([#199](https://github.com/solidDoWant/harbor-operator/issues/199))
