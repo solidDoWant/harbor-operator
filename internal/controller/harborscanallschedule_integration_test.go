@@ -4,6 +4,11 @@ package controller_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,9 +102,26 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 
 	t.Cleanup(func() { _ = admin.DeleteScanAllSchedule(context.Background()) })
 
+	target, err := url.Parse(instance.URL)
+	require.NoError(t, err)
+
+	forward := httputil.NewSingleHostReverseProxy(target)
+	debugProxy := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if strings.Contains(request.URL.Path, "scanAll") {
+			t.Logf("DEBUG %s %s %s", time.Now().Format(time.RFC3339Nano), request.Method, request.URL.Path)
+		}
+
+		request.Host = target.Host
+		forward.ServeHTTP(writer, request)
+	}))
+	t.Cleanup(debugProxy.Close)
+
+	proxied := *instance
+	proxied.URL = debugProxy.URL
+
 	cl := startOperator(t)
 	namespace := newNamespace(t, cl, "scanall")
-	connection := readyConnection(t, cl, instance, namespace, nil)
+	connection := readyConnection(t, cl, &proxied, namespace, nil)
 
 	// A schedule set in Harbor's UI before the resource exists.
 	require.NoError(t, admin.UpdateScanAllSchedule(t.Context(), "Weekly", "0 0 0 * * 0"))
@@ -185,8 +207,11 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		require.NoError(t, cl.Get(t.Context(), key, before))
 		t.Logf("status before deletion: %+v", before.Status)
 
+		t.Logf("DEBUG %s deleting, finalizers %v", time.Now().Format(time.RFC3339Nano), before.Finalizers)
 		require.NoError(t, cl.Delete(t.Context(), schedule))
 		awaitGone(t, cl, key, "the schedule resource should be deleted")
+		t.Logf("DEBUG %s gone", time.Now().Format(time.RFC3339Nano))
+		time.Sleep(2 * time.Second)
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
