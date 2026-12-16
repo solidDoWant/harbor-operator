@@ -164,9 +164,10 @@ func TestUpgradeFromThePreviousReleaseChangesNothingInHarbor(t *testing.T) {
 		installLocalChart(t)
 	})
 
-	// Replacing the installed release in place keeps the CRDs, so nothing waits on their deletion.
+	// Replacing the installed release in place keeps the CRDs, so nothing waits on their deletion. Without
+	// --reset-values Helm keeps the local image of the installed release, which needs CRDs the previous chart lacks.
 	helm(t, "upgrade", "--install", "harbor-operator", previousChart, "--version", strings.TrimSpace(string(version)),
-		"--create-namespace")
+		"--create-namespace", "--reset-values")
 
 	require.NoError(t, cl.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace}}))
 	require.NoError(t, cl.Create(ctx, &corev1.Secret{

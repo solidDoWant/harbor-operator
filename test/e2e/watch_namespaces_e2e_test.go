@@ -36,18 +36,6 @@ func helm(t *testing.T, args ...string) {
 	command := exec.CommandContext(context.Background(), "helm", append(args,
 		"--kube-context", os.Getenv("E2E_KUBE_CONTEXT"), "--namespace", operatorNamespace, "--wait", "--timeout", "5m")...)
 	output, err := command.CombinedOutput()
-	if err != nil {
-		for _, args := range [][]string{
-			{"get", "pods,rs", "-o", "wide", "-n", operatorNamespace},
-			{"describe", "pods", "-n", operatorNamespace},
-			{"get", "events", "-n", operatorNamespace, "--sort-by=.lastTimestamp"},
-			{"logs", "-n", operatorNamespace, "-l", "app.kubernetes.io/name=harbor-operator", "--all-containers", "--tail", "60", "--prefix"},
-		} {
-			debug, _ := exec.CommandContext(context.Background(), "kubectl", append(args, "--context", os.Getenv("E2E_KUBE_CONTEXT"))...).CombinedOutput()
-			t.Logf("DEBUG kubectl %v:\n%s", args, debug)
-		}
-	}
-
 	require.NoError(t, err, string(output))
 }
 
