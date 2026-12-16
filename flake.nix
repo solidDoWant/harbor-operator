@@ -37,16 +37,16 @@
           if goModToolchain != null then builtins.head goModToolchain
           else if goModGo != null then builtins.head goModGo
           else throw "harbor-operator: go.mod has neither a `toolchain goX.Y.Z` nor a `go X.Y.Z` line";
-        # nixpkgs' Go 1.27.3 has a reachable net/http advisory fixed in 1.27.4.
-        # Build the upstream 1.27.4 source until nixpkgs ships 1.27.4 or newer,
+        # nixpkgs' Go has reachable net/http and encoding/json advisories fixed in 1.27.5.
+        # Build the upstream 1.27.5 source until nixpkgs ships 1.27.5 or newer,
         # then drop this override.
-        goOverrideVersion = "1.27.4";
+        goOverrideVersion = "1.27.5";
         baseGo = pkgs.go;
         patchedGo = baseGo.overrideAttrs (_: {
           version = goOverrideVersion;
           src = pkgs.fetchurl {
             url = "https://go.dev/dl/go${goOverrideVersion}.src.tar.gz";
-            hash = "sha256-c8+4VxrsDAEXdofbhxY9Rqog6XeWcncokaoXZU2aYJk=";
+            hash = "sha256-cri6xmlmaxpycG8HA7q/iTbzFhg6/UzcR5rbKlmzR3k=";
           };
         });
         nixpkgsGo =
