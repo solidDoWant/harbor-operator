@@ -243,9 +243,14 @@ kubectl --context "$kubectl_ctx" -n upstream rollout status deployment/fake-scan
 scanners="$(curl -fsS -u "admin:${admin_password}" "${url}/api/v2.0/scanners")"
 if [[ "$scanners" != *'"uuid"'* ]]; then
 	log "registering the fake scanner"
-	curl -fsS -o /dev/null -u "admin:${admin_password}" -H 'Content-Type: application/json' \
+	status="$(curl -sS -o build/harbor/scanner-register.out -w '%{http_code}' -u "admin:${admin_password}" -H 'Content-Type: application/json' \
 		-d '{"name": "fake-scanner", "url": "http://fake-scanner.upstream.svc.cluster.local:8080", "description": "answers Harbor metadata requests only"}' \
-		"${url}/api/v2.0/scanners"
+		"${url}/api/v2.0/scanners")"
+	if [[ "$status" != 201 ]]; then
+		log "registering the fake scanner failed with HTTP ${status}: $(cat build/harbor/scanner-register.out)"
+		kubectl --context "$kubectl_ctx" -n harbor logs deployment/harbor-core --tail 40 >&2 || true
+		exit 1
+	fi
 fi
 
 # A cluster made by an older version of this script has no host port for the upstream.
