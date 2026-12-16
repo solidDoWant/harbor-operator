@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	eventsv1 "k8s.io/api/events/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -59,6 +60,17 @@ func awaitHarborScanAllSchedule(t *testing.T, admin *harbor.Client, scheduleType
 
 		return err == nil && current != nil && current.Type == scheduleType && current.Cron == cron
 	}, projectWait, 200*time.Millisecond, "waiting for Harbor's scan-all schedule %s %q, have %+v", scheduleType, cron, current)
+}
+
+func logEvents(t *testing.T, cl client.Client, namespace string) {
+	t.Helper()
+
+	var list eventsv1.EventList
+	require.NoError(t, cl.List(t.Context(), &list, client.InNamespace(namespace)))
+
+	for _, event := range list.Items {
+		t.Logf("event %s %s/%s %s: %s", event.CreationTimestamp, event.Regarding.Kind, event.Regarding.Name, event.Reason, event.Note)
+	}
 }
 
 func updateScanAllSchedule(t *testing.T, cl client.Client, key client.ObjectKey, change func(*harborv1alpha1.HarborScanAllSchedule)) {
@@ -169,12 +181,19 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 	})
 
 	t.Run("deleting with the Delete policy removes the schedule", func(t *testing.T) {
+		before := &harborv1alpha1.HarborScanAllSchedule{}
+		require.NoError(t, cl.Get(t.Context(), key, before))
+		t.Logf("status before deletion: %+v", before.Status)
+
 		require.NoError(t, cl.Delete(t.Context(), schedule))
 		awaitGone(t, cl, key, "the schedule resource should be deleted")
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
-		assert.Nil(t, current)
+
+		if !assert.Nil(t, current) {
+			logEvents(t, cl, namespace)
+		}
 	})
 
 	t.Run("deleting with the Orphan policy leaves the schedule", func(t *testing.T) {
