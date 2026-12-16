@@ -4,6 +4,7 @@ package controller_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -184,13 +185,31 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 	})
 
 	t.Run("deleting with the Delete policy removes the schedule", func(t *testing.T) {
+		before, err := admin.GetScanAllSchedule(t.Context())
+		require.NoError(t, err)
+
+		recorded := &harborv1alpha1.HarborScanAllSchedule{}
+		require.NoError(t, cl.Get(t.Context(), key, recorded))
+
 		require.NoError(t, cl.Delete(t.Context(), schedule))
 		awaitGone(t, cl, key, "the schedule resource should be deleted")
+
+		var seen []string
+
+		for range 10 {
+			current, err := admin.GetScanAllSchedule(t.Context())
+			require.NoError(t, err)
+
+			seen = append(seen, fmt.Sprintf("%+v", current))
+
+			time.Sleep(300 * time.Millisecond)
+		}
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
 
 		if !assert.Nil(t, current) {
+			t.Logf("Harbor before deletion: %+v; resource status: %+v; Harbor after: %v", before, recorded.Status, seen)
 			logEvents(t, cl, namespace)
 		}
 	})
