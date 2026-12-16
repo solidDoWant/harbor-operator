@@ -339,8 +339,13 @@ func (r *HarborScanAllScheduleReconciler) sync(ctx context.Context, state *scanA
 	}
 
 	if current != nil && schedule.Status.ScheduleID != current.ID {
+		// A merge patch carries no resourceVersion, so the ID is kept even when the resource changed after it was
+		// read, for example when it was deleted right after Harbor set the schedule. A lost ID would make the
+		// deletion leave the schedule in Harbor.
+		patch := client.MergeFrom(schedule.DeepCopy())
+
 		schedule.Status.ScheduleID = current.ID
-		if err := r.updateStatus(ctx, schedule); err != nil {
+		if err := r.Status().Patch(ctx, schedule, patch); err != nil {
 			return reconcile.Result{}, err
 		}
 	}
@@ -358,9 +363,7 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 
 	// Without a claimed ID the resource never set the schedule.
 	if schedule.Status.ScheduleID == 0 {
-		r.releasedUntouched(schedule, "this resource never set it")
-
-		return reconcile.Result{}, r.release(ctx, schedule)
+		return reconcile.Result{}, r.releaseUntouched(ctx, schedule, "this resource never set it")
 	}
 
 	key := scanAllScheduleConnectionKey(schedule)
@@ -418,9 +421,7 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 	harborKey := ownership.ScanAllScheduleKey(connection.Status.HarborIdentity)
 	if schedule.Status.HarborKey != harborKey {
 		// The claim was recorded in another Harbor; it names nothing of this resource's here.
-		r.releasedUntouched(schedule, "this resource's claim was recorded for another Harbor")
-
-		return reconcile.Result{}, r.release(ctx, schedule)
+		return reconcile.Result{}, r.releaseUntouched(ctx, schedule, "this resource's claim was recorded for another Harbor")
 	}
 
 	// Only the owner removes the schedule.
@@ -430,9 +431,7 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 	}
 
 	if owner == nil || owner.UID != schedule.UID {
-		r.releasedUntouched(schedule, "another resource owns it")
-
-		return reconcile.Result{}, r.release(ctx, schedule)
+		return reconcile.Result{}, r.releaseUntouched(ctx, schedule, "another resource owns it")
 	}
 
 	if err := harborClient.DeleteScanAllSchedule(ctx); err != nil && !harbor.IsNotFound(err) {
@@ -482,9 +481,18 @@ func (r *HarborScanAllScheduleReconciler) deleteFailed(ctx context.Context, sche
 
 // releasedUntouched emits the event for a deletion that leaves Harbor's schedule alone because this resource does not
 // own it.
-func (r *HarborScanAllScheduleReconciler) releasedUntouched(schedule *harborv1alpha1.HarborScanAllSchedule, why string) {
+func (r *HarborScanAllScheduleReconciler) releaseUntouched(ctx context.Context, schedule *harborv1alpha1.HarborScanAllSchedule, why string) error {
+	controllerutil.RemoveFinalizer(schedule, ScanAllScheduleFinalizer)
+
+	// A conflict from a stale copy is returned, so the next attempt reads the resource again before deciding.
+	if err := r.Update(ctx, schedule); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+
 	r.Recorder.Eventf(schedule, nil, corev1.EventTypeNormal, harborv1alpha1.EventReasonOrphaned, "Delete",
 		"Left Harbor's scan-all schedule in place: %s", why)
+
+	return nil
 }
 
 // release removes the finalizer, leaving Harbor as it is.

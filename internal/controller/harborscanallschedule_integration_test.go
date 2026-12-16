@@ -214,6 +214,28 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		}
 	})
 
+	t.Run("deleting right after the schedule is set removes it", func(t *testing.T) {
+		quick := newScanAllSchedule(namespace, "quick", connection)
+		quick.Spec.Schedule = "0 10 4 * * *"
+		require.NoError(t, cl.Create(t.Context(), quick))
+
+		require.Eventually(t, func() bool {
+			current, err := admin.GetScanAllSchedule(t.Context())
+
+			return err == nil && current != nil && current.Cron == quick.Spec.Schedule
+		}, projectWait, 10*time.Millisecond, "waiting for Harbor's scan-all schedule %q", quick.Spec.Schedule)
+
+		require.NoError(t, cl.Delete(t.Context(), quick))
+		awaitGone(t, cl, client.ObjectKeyFromObject(quick), "the quickly deleted resource should be deleted")
+
+		current, err := admin.GetScanAllSchedule(t.Context())
+		require.NoError(t, err)
+
+		if !assert.Nil(t, current, "deleting the resource right after it set the schedule must remove it") {
+			logEvents(t, cl, namespace)
+		}
+	})
+
 	t.Run("deleting with the Orphan policy leaves the schedule", func(t *testing.T) {
 		orphaned := newScanAllSchedule(namespace, "orphaned", connection)
 		orphaned.Spec.DeletionPolicy = harborv1alpha1.DeletionPolicyOrphan
