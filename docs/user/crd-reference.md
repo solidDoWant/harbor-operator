@@ -232,6 +232,31 @@ Short name: `hret`. Category: `harbor`.
 | `status.projectID` | integer |  | ProjectID in Harbor of the project this policy belongs to. |
 | `status.retentionID` | integer |  | RetentionID in Harbor. |
 
+## HarborScanAllSchedule
+
+Short name: `hscan`. Category: `harbor`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `spec.connectionRef` | object | yes | ConnectionRef names the HarborConnection. Its systemAllowedNamespaces must admit this namespace. Immutable. |
+| `spec.connectionRef.name` | string | yes | Name of the object. |
+| `spec.connectionRef.namespace` | string |  | Namespace of the object. Empty means the namespace of the referring resource. |
+| `spec.deletionPolicy` | string |  | DeletionPolicy empty means the connection's default. Delete and DeleteWithContents remove the schedule from Harbor; Orphan leaves it. One of `Delete`, `DeleteWithContents`, `Orphan`. |
+| `spec.resyncInterval` | string |  | ResyncInterval empty means the connection's default. |
+| `spec.schedule` | string |  | Schedule is a Harbor cron expression with six fields (seconds first), for example "0 30 3 * * *" for 03:30 every day. Required when type is Custom. Harbor checks the value. |
+| `spec.type` | string |  | Type is the label Harbor shows for the schedule. Hourly, Daily and Weekly run at the times Harbor's UI uses for them unless schedule is set. One of `Hourly`, `Daily`, `Weekly`, `Custom`. |
+| `status.conditions` | list of object |  |  |
+| `status.conditions[].lastTransitionTime` | time | yes | lastTransitionTime is the last time the condition transitioned from one status to another. This should be when the underlying condition changed. If that is not known, then using the time when the API field changed is acceptable. |
+| `status.conditions[].message` | string | yes | message is a human readable message indicating details about the transition. This may be an empty string. |
+| `status.conditions[].observedGeneration` | integer |  | observedGeneration represents the .metadata.generation that the condition was set based upon. For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date with respect to the current state of the instance. |
+| `status.conditions[].reason` | string | yes | reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty. |
+| `status.conditions[].status` | string | yes | status of the condition, one of True, False, Unknown. One of `True`, `False`, `Unknown`. |
+| `status.conditions[].type` | string | yes | type of condition in CamelCase or in foo.example.com/CamelCase. |
+| `status.createPending` | time |  | CreatePending is set just before the operator first writes the schedule to Harbor, and cleared once the ID is recorded or Harbor refuses the write. |
+| `status.harborKey` | string |  | HarborKey is the Harbor identity and object type this resource claims. A Harbor has one scan-all schedule. |
+| `status.observedGeneration` | integer |  | ObservedGeneration is the last generation reconciled. |
+| `status.scheduleID` | integer |  | ScheduleID is Harbor's ID of the schedule this resource last wrote. Harbor gives the schedule a new ID on every change. |
+
 ## HarborSystemRobot
 
 Short name: `hsrobot`. Category: `harbor`.

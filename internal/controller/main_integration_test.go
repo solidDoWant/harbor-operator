@@ -125,6 +125,7 @@ func runOperator(restConfig *rest.Config, options operatorOptions) (func(), clie
 		(&controller.HarborRetentionPolicyReconciler{Client: manager.GetClient(), Clients: clients, Recorder: recorder, Wakeups: wakeups, WatchNamespaces: options.watchNamespaces}).SetupWithManager(manager),
 		(&controller.HarborRegistryReconciler{Client: manager.GetClient(), Clients: clients, Recorder: recorder, Wakeups: wakeups, MaxBackoff: 2 * time.Second, WatchNamespaces: options.watchNamespaces}).SetupWithManager(manager),
 		(&controller.HarborImmutabilityPolicyReconciler{Client: manager.GetClient(), Clients: clients, Recorder: recorder, Wakeups: wakeups, WatchNamespaces: options.watchNamespaces}).SetupWithManager(manager),
+		(&controller.HarborScanAllScheduleReconciler{Client: manager.GetClient(), Clients: clients, Recorder: recorder, Wakeups: wakeups, WatchNamespaces: options.watchNamespaces}).SetupWithManager(manager),
 	}
 
 	for _, err := range setup {

@@ -77,6 +77,7 @@ func (c *ResourceCollector) Collect(metrics chan<- prometheus.Metric) {
 		systemRobots harborv1alpha1.HarborSystemRobotList
 		retentions   harborv1alpha1.HarborRetentionPolicyList
 		immutability harborv1alpha1.HarborImmutabilityPolicyList
+		scanAll      harborv1alpha1.HarborScanAllScheduleList
 	)
 
 	counts := map[[2]string]int{}
@@ -97,6 +98,7 @@ func (c *ResourceCollector) Collect(metrics chan<- prometheus.Metric) {
 	listed("HarborSystemRobot", &systemRobots, func(i int) []metav1.Condition { return systemRobots.Items[i].Status.Conditions })
 	listed("HarborRetentionPolicy", &retentions, func(i int) []metav1.Condition { return retentions.Items[i].Status.Conditions })
 	listed("HarborImmutabilityPolicy", &immutability, func(i int) []metav1.Condition { return immutability.Items[i].Status.Conditions })
+	listed("HarborScanAllSchedule", &scanAll, func(i int) []metav1.Condition { return scanAll.Items[i].Status.Conditions })
 
 	for key, count := range counts {
 		metrics <- prometheus.MustNewConstMetric(resourcesDesc, prometheus.GaugeValue, float64(count), key[0], key[1])

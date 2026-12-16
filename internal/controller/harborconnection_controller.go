@@ -60,6 +60,7 @@ type HarborConnectionReconciler struct {
 // +kubebuilder:rbac:groups=harbor.soliddowant.dev,resources=harborretentionpolicies,verbs=get;list;watch
 // +kubebuilder:rbac:groups=harbor.soliddowant.dev,resources=harborregistries,verbs=get;list;watch
 // +kubebuilder:rbac:groups=harbor.soliddowant.dev,resources=harborsystemrobots,verbs=get;list;watch
+// +kubebuilder:rbac:groups=harbor.soliddowant.dev,resources=harborscanallschedules,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
 
@@ -124,6 +125,12 @@ func IndexFields(ctx context.Context, indexer client.FieldIndexer) error {
 		return err
 	}
 
+	if err := indexer.IndexField(ctx, &harborv1alpha1.HarborScanAllSchedule{}, ScanAllScheduleConnectionIndex, func(object client.Object) []string {
+		return []string{scanAllScheduleConnectionKey(object.(*harborv1alpha1.HarborScanAllSchedule)).String()}
+	}); err != nil {
+		return err
+	}
+
 	return indexer.IndexField(ctx, &harborv1alpha1.HarborImmutabilityPolicy{}, ImmutabilityProjectIndex, func(object client.Object) []string {
 		return []string{policyProjectKey(object.(*harborv1alpha1.HarborImmutabilityPolicy)).String()}
 	})
@@ -138,8 +145,8 @@ func connectionKey(project *harborv1alpha1.HarborProject) types.NamespacedName {
 	return types.NamespacedName{Namespace: namespace, Name: project.Spec.ConnectionRef.Name}
 }
 
-// SetupWithManager registers the reconciler with its watches: the credential Secret, the projects, registries and
-// system robots that use the connection while it is being deleted, and the wakeups from resources that found Harbor
+// SetupWithManager registers the reconciler with its watches: the credential Secret, the projects, registries, system
+// robots and scan-all schedules that use the connection while it is being deleted, and the wakeups from resources that found Harbor
 // unavailable.
 func (r *HarborConnectionReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	builder := ctrl.NewControllerManagedBy(mgr).
@@ -167,6 +174,13 @@ func (r *HarborConnectionReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			},
 			func(ctx context.Context, robot *harborv1alpha1.HarborSystemRobot) []reconcile.Request {
 				return r.ifTerminating(ctx, systemRobotConnectionKey(robot))
+			})).
+		Watches(&harborv1alpha1.HarborScanAllSchedule{}, onCreateOrTerminating(
+			func(_ context.Context, schedule *harborv1alpha1.HarborScanAllSchedule) []reconcile.Request {
+				return always(scanAllScheduleConnectionKey(schedule))
+			},
+			func(ctx context.Context, schedule *harborv1alpha1.HarborScanAllSchedule) []reconcile.Request {
+				return r.ifTerminating(ctx, scanAllScheduleConnectionKey(schedule))
 			})).
 		Watches(&harborv1alpha1.HarborProjectRobot{}, onCreateOrTerminating(
 			func(ctx context.Context, robot *harborv1alpha1.HarborProjectRobot) []reconcile.Request {
@@ -415,8 +429,8 @@ func (r *HarborConnectionReconciler) finalize(ctx context.Context, connection *h
 	return reconcile.Result{}, client.IgnoreNotFound(r.Update(ctx, connection))
 }
 
-// dependents lists the projects that use the connection and are in a namespace it admits, then the registries and system
-// robots that use it and are in a namespace its systemAllowedNamespaces admits, each as "Kind namespace/name".
+// dependents lists the projects that use the connection and are in a namespace it admits, then the registries, system
+// robots and scan-all schedules that use it and are in a namespace its systemAllowedNamespaces admits, each as "Kind namespace/name".
 func (r *HarborConnectionReconciler) dependents(ctx context.Context, connection *harborv1alpha1.HarborConnection) ([]string, error) {
 	key := client.ObjectKeyFromObject(connection).String()
 
@@ -473,6 +487,24 @@ func (r *HarborConnectionReconciler) dependents(ctx context.Context, connection 
 
 		if admitted {
 			names = append(names, "HarborSystemRobot "+client.ObjectKeyFromObject(robot).String())
+		}
+	}
+
+	var schedules harborv1alpha1.HarborScanAllScheduleList
+	if err := r.List(ctx, &schedules, client.MatchingFields{ScanAllScheduleConnectionIndex: key}); err != nil {
+		return nil, err
+	}
+
+	for index := range schedules.Items {
+		schedule := &schedules.Items[index]
+
+		admitted, err := access.Admits(ctx, r.Client, connection.Spec.SystemAllowedNamespaces, connection.Namespace, schedule.Namespace)
+		if err != nil {
+			return nil, err
+		}
+
+		if admitted {
+			names = append(names, "HarborScanAllSchedule "+client.ObjectKeyFromObject(schedule).String())
 		}
 	}
 

@@ -167,6 +167,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	scanAll := &controller.HarborScanAllScheduleReconciler{Client: mgr.GetClient(), Clients: clients, Recorder: mgr.GetEventRecorder("harbor-operator"), Wakeups: wakeups, WatchNamespaces: watched}
+	if err := scanAll.SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to set up the HarborScanAllSchedule controller")
+		os.Exit(1)
+	}
+
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		setupLog.Error(err, "unable to set up the health check")
 		os.Exit(1)

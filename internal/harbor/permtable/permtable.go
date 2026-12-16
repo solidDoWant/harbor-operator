@@ -59,6 +59,7 @@ var KindFiles = []struct {
 	{Kind: "HarborImmutabilityPolicy", OwnScope: "project", Files: []string{"harborimmutabilitypolicy_controller.go"}},
 	{Kind: "HarborRegistry", OwnScope: "system", Files: []string{"harborregistry_controller.go", "harborregistry_deletion.go"}},
 	{Kind: "HarborSystemRobot", OwnScope: "system", Files: []string{"harborsystemrobot_controller.go", "robot_lifecycle.go"}},
+	{Kind: "HarborScanAllSchedule", OwnScope: "system", Files: []string{"harborscanallschedule_controller.go"}},
 }
 
 // ParseMethods reads the annotations from the non-test Go files of the directory.

@@ -50,6 +50,7 @@ docs/admin/
   namespace-access.md      Allowed namespaces, adoption, deletion policies and the security model.
   credentials.md           Which Harbor credential the operator signs in with.
   system-robots.md         System robots: access to many projects, and their status reasons.
+  scan-all-schedule.md     The schedule on which Harbor scans every image again.
   troubleshooting.md       Every condition reason with its cause and fix.
   metrics.md               The metrics the operator exports.
   required-permissions.md  Harbor permissions each kind needs (generated).

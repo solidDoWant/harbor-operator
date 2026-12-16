@@ -37,4 +37,6 @@ var RequiredPermissions = []RequiredPermission{
 	{Kind: "HarborSystemRobot", Scope: "system", Resource: "robot", Action: "read", UserCredentialsOnly: false, ContentDeletionOnly: false},
 	{Kind: "HarborSystemRobot", Scope: "system", Resource: "robot", Action: "update", UserCredentialsOnly: true, ContentDeletionOnly: false},
 	{Kind: "HarborSystemRobot", Scope: "project", Resource: "project", Action: "read", UserCredentialsOnly: false, ContentDeletionOnly: false},
+	{Kind: "HarborScanAllSchedule", Scope: "system", Resource: "scan-all", Action: "read", UserCredentialsOnly: false, ContentDeletionOnly: false},
+	{Kind: "HarborScanAllSchedule", Scope: "system", Resource: "scan-all", Action: "update", UserCredentialsOnly: false, ContentDeletionOnly: false},
 }

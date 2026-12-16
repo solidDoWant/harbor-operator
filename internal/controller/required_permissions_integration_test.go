@@ -87,7 +87,24 @@ func TestEveryKindBecomesReadyWithExactlyTheRequiredPermissions(t *testing.T) {
 	require.NoError(t, cl.Create(t.Context(), immutability))
 	awaitImmutabilityPolicy(t, cl, client.ObjectKeyFromObject(immutability), metav1.ConditionTrue, harborv1alpha1.ReasonReady)
 
+	// A Harbor has one scan-all schedule; no other test that runs in parallel with this one sets it.
+	admin, err := harbor.NewClient(harbor.ConnectionConfig{URL: instance.URL, Username: instance.Username, Password: instance.Password})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = admin.DeleteScanAllSchedule(context.Background()) })
+
+	scanAll := newScanAllSchedule(namespace, "nightly", connection)
+	require.NoError(t, cl.Create(t.Context(), scanAll))
+	awaitScanAllSchedule(t, cl, client.ObjectKeyFromObject(scanAll), metav1.ConditionTrue, harborv1alpha1.ReasonReady)
+
 	awaitPermissions(t, cl, client.ObjectKeyFromObject(connection), metav1.ConditionTrue, harborv1alpha1.ReasonPermissionsSufficient)
+
+	// Removing the schedule needs no more than the listed permissions either.
+	require.NoError(t, cl.Delete(t.Context(), scanAll))
+	awaitScanAllScheduleGone(t, cl, client.ObjectKeyFromObject(scanAll), "the scan-all schedule resource should be deleted")
+
+	current, err := admin.GetScanAllSchedule(t.Context())
+	require.NoError(t, err)
+	require.Nil(t, current, "the operator's robot must be able to remove the scan-all schedule")
 }
 
 func TestConnectionNamesMissingQuotaListPermission(t *testing.T) {

@@ -38,3 +38,5 @@ The connection's Harbor credential must hold every permission listed for the kin
 | `HarborSystemRobot` | system | `robot:read` | always |
 | `HarborSystemRobot` | system | `robot:update` | user credentials only |
 | `HarborSystemRobot` | project | `project:read` | always |
+| `HarborScanAllSchedule` | system | `scan-all:read` | always |
+| `HarborScanAllSchedule` | system | `scan-all:update` | always |

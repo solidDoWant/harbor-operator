@@ -50,6 +50,7 @@ rules:
   - harborprojects
   - harborregistries
   - harborretentionpolicies
+  - harborscanallschedules
   - harborsystemrobots
   verbs:
   - get
@@ -66,6 +67,7 @@ rules:
   - harborprojects/finalizers
   - harborregistries/finalizers
   - harborretentionpolicies/finalizers
+  - harborscanallschedules/finalizers
   - harborsystemrobots/finalizers
   verbs:
   - update
@@ -78,6 +80,7 @@ rules:
   - harborprojects/status
   - harborregistries/status
   - harborretentionpolicies/status
+  - harborscanallschedules/status
   - harborsystemrobots/status
   verbs:
   - get

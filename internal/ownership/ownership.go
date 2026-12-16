@@ -80,6 +80,12 @@ func ImmutabilityKey(identity, projectName string) string {
 	return ProjectKey(identity, projectName) + "/immutability"
 }
 
+// ScanAllScheduleKey is the status.harborKey of the scan-all schedule of the Harbor at identity. A Harbor has exactly
+// one, so the key names only the Harbor and the object type.
+func ScanAllScheduleKey(identity string) string {
+	return identity + "/scan-all-schedule"
+}
+
 // RegistryKey is the status.harborKey of a registry endpoint named registryName in the Harbor at identity.
 func RegistryKey(identity, registryName string) string {
 	return identity + registriesSegment + registryName

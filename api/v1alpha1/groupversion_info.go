@@ -25,6 +25,7 @@ var (
 			&HarborRetentionPolicy{}, &HarborRetentionPolicyList{},
 			&HarborImmutabilityPolicy{}, &HarborImmutabilityPolicyList{},
 			&HarborSystemRobot{}, &HarborSystemRobotList{},
+			&HarborScanAllSchedule{}, &HarborScanAllScheduleList{},
 		)
 
 		return nil
