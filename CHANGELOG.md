@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.5.0
+
+harbor-operator is a Kubernetes operator that configures an existing Harbor registry through custom resources. It does not install Harbor. This release adds a kind that sets Harbor's "scan all" schedule, so that images whose scan failed are scanned again. It also has everything from 0.4.1-rc.1: a command that prints the robot permissions the operator needs, a fix for how the operator replaces robots, and a change to how the chart selects Grafana instances. To install or upgrade, run `helm upgrade --install harbor-operator oci://ghcr.io/soliddowant/charts/harbor-operator --version 0.5.0 --namespace harbor-operator --create-namespace`. The chart also updates the custom resource definitions.
+
+### Upgrade notes
+
+- If you enabled `grafanaDashboard.grafanaOperator.enabled` and relied on the default instance selector, set `grafanaDashboard.grafanaOperator.instanceSelector` yourself, for example to `matchLabels: {dashboards: grafana}`. The chart no longer has a default and fails to render without one. Your selector is also no longer merged with a default. ([#185](https://github.com/solidDoWant/harbor-operator/pull/185))
+- The `GrafanaDashboard` object's name now includes a hash of `instanceSelector`. On upgrade, Helm deletes the old dashboard object and creates the new one. ([#192](https://github.com/solidDoWant/harbor-operator/pull/192))
+- Give the operator's robot the system permission `quota:list`. Without it, the connection's `PermissionsSufficient` condition is now `False`. The operator needs it to read and set storage quotas. ([#188](https://github.com/solidDoWant/harbor-operator/pull/188))
+
+### Scanning
+
+- The new `HarborScanAllSchedule` kind sets the schedule of Harbor's "scan all" job, which scans every image again. Harbor does not try a failed scan again. So without this job, an image whose scan failed, for example while the scanner's vulnerability database was not available, stays without a scan result, and a project that blocks vulnerable images also blocks it. The resource replaces any schedule set in Harbor's web interface. The operator's robot needs the system permissions `scan-all:read` and `scan-all:update` for it. If Harbor has no default scanner, the resource shows `ScannerMissing`. See [Scan-all schedule](https://github.com/solidDoWant/harbor-operator/blob/v0.5.0/docs/admin/scan-all-schedule.md). ([#213](https://github.com/solidDoWant/harbor-operator/pull/213))
+
+### Robots and permissions
+
+- The new `harbor-operator permissions` command prints the robot permissions the operator needs, as a `HarborSystemRobot` spec. ([#194](https://github.com/solidDoWant/harbor-operator/pull/194))
+
+### Using kubectl
+
+- Every kind is in the `harbor` category, so `kubectl get harbor -A` lists all of them, and every kind has a short name. ([#187](https://github.com/solidDoWant/harbor-operator/pull/187), [#213](https://github.com/solidDoWant/harbor-operator/pull/213))
+
+### Fixes
+
+- A robot replaced through a system-robot connection is no longer replaced a second time from a stale cached read. Before, that could leave the robot's Secret with a secret Harbor no longer accepted. ([#197](https://github.com/solidDoWant/harbor-operator/pull/197))
+
+Internal work: CI and releases run on the shared Tekton Pipelines instead of GitHub Actions, with more build CPUs and a rebuilt build cache; the test harness retries kind cluster creation on host port conflicts and a test retries finalizer removal; the test Harbor has a stand-in scanner; and the project's agents act as the GitHub App through githubgate interception and read bot authors correctly ([#193](https://github.com/solidDoWant/harbor-operator/pull/193), [#196](https://github.com/solidDoWant/harbor-operator/pull/196), [#203](https://github.com/solidDoWant/harbor-operator/pull/203), [#204](https://github.com/solidDoWant/harbor-operator/pull/204), [#206](https://github.com/solidDoWant/harbor-operator/pull/206), [#207](https://github.com/solidDoWant/harbor-operator/pull/207), [#213](https://github.com/solidDoWant/harbor-operator/pull/213)).
+
+### Known issues
+
+- If the operator's status write fails right after it creates a registry in Harbor, the `HarborRegistry` can show `AlreadyExists` for its own registry. ([#198](https://github.com/solidDoWant/harbor-operator/issues/198))
+- A robot that shows `SecretConflict` does not try again at once when the conflicting Secret is deleted. It stays in conflict until its next resync or until the operator restarts. ([#199](https://github.com/solidDoWant/harbor-operator/issues/199))
+- Renaming a robot that keeps its Secret name can race, and can make a Helm upgrade roll back. ([#200](https://github.com/solidDoWant/harbor-operator/issues/200))
+
 ## 0.4.1-rc.1
 
 harbor-operator is a Kubernetes operator that configures an existing Harbor registry through custom resources. It does not install Harbor. This release is a candidate (a test version before the final release) for 0.4.1. It fixes how the operator replaces robots and which permissions it asks for, adds a command that prints the robot permissions it needs, and changes how the chart selects Grafana instances. To install or upgrade, run `helm upgrade --install harbor-operator oci://ghcr.io/soliddowant/charts/harbor-operator --version 0.4.1-rc.1 --namespace harbor-operator --create-namespace`.
