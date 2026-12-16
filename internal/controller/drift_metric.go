@@ -44,6 +44,8 @@ func driftOf(object client.Object) driftCheck {
 		kind, observed = "HarborProjectRobot", typed.Status.ObservedGeneration
 	case *harborv1alpha1.HarborSystemRobot:
 		kind, observed = "HarborSystemRobot", typed.Status.ObservedGeneration
+	case *harborv1alpha1.HarborScanAllSchedule:
+		kind, observed = "HarborScanAllSchedule", typed.Status.ObservedGeneration
 	default:
 		return driftCheck{}
 	}

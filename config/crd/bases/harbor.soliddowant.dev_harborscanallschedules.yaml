@@ -1,0 +1,202 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: harborscanallschedules.harbor.soliddowant.dev
+spec:
+  group: harbor.soliddowant.dev
+  names:
+    categories:
+    - harbor
+    kind: HarborScanAllSchedule
+    listKind: HarborScanAllScheduleList
+    plural: harborscanallschedules
+    shortNames:
+    - hscan
+    singular: harborscanallschedule
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.type
+      name: Type
+      type: string
+    - jsonPath: .spec.schedule
+      name: Schedule
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          HarborScanAllSchedule is the schedule of Harbor's "scan all" job. A Harbor has one, so one resource per Harbor owns
+          it.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: HarborScanAllScheduleSpec is the desired schedule of Harbor's
+              "scan all" job, which scans every artifact again.
+            properties:
+              connectionRef:
+                description: ConnectionRef names the HarborConnection. Its systemAllowedNamespaces
+                  must admit this namespace. Immutable.
+                properties:
+                  name:
+                    description: Name of the object.
+                    minLength: 1
+                    type: string
+                  namespace:
+                    description: Namespace of the object. Empty means the namespace
+                      of the referring resource.
+                    type: string
+                required:
+                - name
+                type: object
+              deletionPolicy:
+                description: |-
+                  DeletionPolicy empty means the connection's default. Delete and DeleteWithContents remove the schedule from
+                  Harbor; Orphan leaves it.
+                enum:
+                - Delete
+                - DeleteWithContents
+                - Orphan
+                type: string
+              resyncInterval:
+                description: ResyncInterval empty means the connection's default.
+                type: string
+              schedule:
+                description: |-
+                  Schedule is a Harbor cron expression with six fields (seconds first), for example "0 30 3 * * *" for 03:30 every
+                  day. Required when type is Custom. Harbor checks the value.
+                maxLength: 255
+                type: string
+              type:
+                default: Custom
+                description: |-
+                  Type is the label Harbor shows for the schedule. Hourly, Daily and Weekly run at the times Harbor's UI uses for
+                  them unless schedule is set.
+                enum:
+                - Hourly
+                - Daily
+                - Weekly
+                - Custom
+                type: string
+            required:
+            - connectionRef
+            type: object
+            x-kubernetes-validations:
+            - message: schedule is required when type is Custom
+              rule: self.type != 'Custom' || (has(self.schedule) && size(self.schedule)
+                > 0)
+          status:
+            description: HarborScanAllScheduleStatus is the observed state of a HarborScanAllSchedule.
+            properties:
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              harborKey:
+                description: HarborKey is the Harbor identity and object type this
+                  resource claims. A Harbor has one scan-all schedule.
+                type: string
+              observedGeneration:
+                description: ObservedGeneration is the last generation reconciled.
+                format: int64
+                type: integer
+              scheduleID:
+                description: |-
+                  ScheduleID is Harbor's ID of the schedule this resource last wrote. Harbor gives the schedule a new ID on every
+                  change.
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+        x-kubernetes-validations:
+        - message: spec.connectionRef is immutable
+          rule: self.spec.connectionRef == oldSelf.spec.connectionRef
+    served: true
+    storage: true
+    subresources:
+      status: {}

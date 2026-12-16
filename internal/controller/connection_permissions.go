@@ -214,6 +214,24 @@ func (r *HarborConnectionReconciler) requiredPermissions(ctx context.Context, co
 		}
 	}
 
+	var schedules harborv1alpha1.HarborScanAllScheduleList
+	if err := r.List(ctx, &schedules, client.MatchingFields{ScanAllScheduleConnectionIndex: key}); err != nil {
+		return nil, err
+	}
+
+	for index := range schedules.Items {
+		admitted, err := access.Admits(ctx, r.Client, connection.Spec.SystemAllowedNamespaces, connection.Namespace, schedules.Items[index].Namespace)
+		if err != nil {
+			return nil, err
+		}
+
+		if admitted {
+			required.addKind("HarborScanAllSchedule", 0, "", false)
+
+			break
+		}
+	}
+
 	return required, nil
 }
 

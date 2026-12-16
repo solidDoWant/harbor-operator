@@ -63,6 +63,7 @@ These normally live in the connection's namespace (see "Selecting across namespa
 |---|---|---|
 | `HarborConnection` | none (a Harbor instance) | `url`, `credentialsSecretRef` (a Secret in the same namespace; keys `username` and `password` by default, or a literal `username` and other key names), `caBundle` / `insecureSkipVerify`, `allowedNamespaces` (who may create project-level resources with it), `systemAllowedNamespaces` (who may create Harbor-wide resources with it), `allowAdoption`, `defaults` (resync interval, deletion policy) |
 | `HarborRegistry` | registry endpoint (`/registries`) | `connectionRef`, `name`, `type` (`github-ghcr`, `quay`, `docker-hub`, `docker-registry`, `harbor` and the other types Harbor lists), `url`, optional `credentialsSecretRef` (same namespace), `insecure`, `allowedNamespaces` (whose projects may use it as a proxy-cache upstream), `deletionPolicy`, `adopt` |
+| `HarborScanAllSchedule` | the schedule of Harbor's "scan all" job (`/system/scanAll/schedule`) | `connectionRef`, `type` (`Hourly`, `Daily`, `Weekly`, `Custom`), `schedule` (cron; Harbor's UI times when empty for a fixed type), `deletionPolicy`. A Harbor has one schedule, so one resource per Harbor identity owns it; it replaces any schedule set in the UI |
 | `HarborSystemRobot` | system-level robot account | `connectionRef`, `name`, `description`, `duration` (days, `-1` = never expires), `permissions` (system resources, plus per-project access to listed projects or `*`), `secret` (see "Robot secrets"; written to the robot's own namespace), `deletionPolicy`, `adopt` |
 
 ### Project-level kinds
@@ -95,7 +96,7 @@ A namespace is admitted when it is the object's own namespace, is in `names`, or
 
 `HarborConnection` has two lists, because Harbor-wide objects are more powerful than project ones:
 - `allowedNamespaces` admits `HarborProject` (and, through projects, robots and policies).
-- `systemAllowedNamespaces` admits `HarborRegistry` and `HarborSystemRobot`. Usually left empty, so only the connection's own namespace (where Harbor and its admin live) can create them.
+- `systemAllowedNamespaces` admits `HarborRegistry`, `HarborSystemRobot` and `HarborScanAllSchedule`. Usually left empty, so only the connection's own namespace (where Harbor and its admin live) can create them.
 
 A reference that isn't admitted gets `Ready=False, reason=NotAllowed`, and the operator does nothing in Harbor for it. When admission is withdrawn later, the referring resource turns `NotAllowed` and stops being reconciled; existing Harbor objects are left as they are until it is deleted.
 
@@ -140,7 +141,7 @@ The dockerconfigjson Secret holds an auth entry for the connection's registry ho
 
 - The operator's Kubernetes RBAC: read and watch Secrets (credentials), write Secrets (robot output), read Namespaces (for label selectors). The chart grants this cluster-wide by default; an admin can narrow it with `watchNamespaces`, which limits the operator's cache to the listed namespaces and replaces the cluster-wide grants with a Role in each. Reading Namespaces and the metrics endpoint's token and access reviews stay cluster-wide. The operator ignores resources in namespaces that are not listed. A reference into a namespace that is not listed is not admitted: the resource shows `NotAllowed` with no Harbor call, and on deletion it is orphaned. The operator only ever reads a credential Secret from the namespace of the resource that names it, and only writes robot Secrets into the robot resource's own namespace.
 - A namespace user who can create `HarborProject` or `HarborProjectRobot` objects can do in Harbor only what an admitting connection and project allow. A project robot only ever gets permissions on its own project.
-- Harbor-wide kinds (`HarborRegistry`, `HarborSystemRobot`) are admitted only through `systemAllowedNamespaces`, by default only the connection's own namespace.
+- Harbor-wide kinds (`HarborRegistry`, `HarborSystemRobot`, `HarborScanAllSchedule`) are admitted only through `systemAllowedNamespaces`, by default only the connection's own namespace.
 - Namespace users never get write access to the custom resources' `status` subresource. The operator trusts status as its own record, for example as proof that it created an object.
 - Adoption gives a namespace control of an existing Harbor object. The `HarborConnection` field `allowAdoption` (default `false`) must be true before any resource using that connection may adopt.
 - Two connections can point at the same Harbor (for example in different namespaces). Ownership and conflicts are decided per Harbor URL, so they can't be used to take over each other's objects.
@@ -150,7 +151,7 @@ The dockerconfigjson Secret holds an auth entry for the connection's registry ho
 - Installing, upgrading or backing up Harbor itself.
 - Replication policies and replication rules (registries exist only for proxy-cache projects).
 - Project members, user groups, LDAP/OIDC configuration, users.
-- Webhooks, P2P preheat, scanners and scanner configuration, tag/artifact management, labels, garbage-collection schedules, system settings.
+- Webhooks, P2P preheat, scanners and scanner configuration, tag/artifact management, labels, garbage-collection schedules, system settings. The scan-all schedule is the one exception (`HarborScanAllSchedule`): Harbor never retries a failed scan, so a periodic scan-all is how images whose scan failed get a result.
 - Watching Harbor for changes (drift is corrected on the periodic resync).
 - Harbor versions before 2.13, or the v1 API.
 - Hand-written HTTP clients for Harbor: use `goharbor/go-client`; if it lacks an endpoint, raise a question.

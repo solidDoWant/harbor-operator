@@ -27,6 +27,8 @@ extra_values="$($versions get "$harbor_minor" values)"
 node_port=30002
 upstream_node_port=30005
 upstream_image="ghcr.io/distribution/distribution:3.1.2@sha256:d106962e6fe3fa69c178cec77eeeee5edb626b8df6535b7bd6b95e658a0a5ca9"
+# Harbor's own nginx (values.yaml) serves the fake scanner's metadata.
+scanner_image="mirror.gcr.io/goharbor/nginx-photon:v2.15.5@sha256:b713892116929b074ee6bef656ac9246218f01b5ac88fd08f5468e7d4e83fe79"
 admin_password="Harbor12345"
 env_file="build/harbor/${cluster}.env"
 mkdir -p build/harbor
@@ -159,6 +161,92 @@ spec:
       nodePort: ${upstream_node_port}
 YAML
 kubectl --context "$kubectl_ctx" -n upstream rollout status deployment/upstream --timeout 5m >&2
+
+# Harbor answers 412 on its scan-all API until it has a default scanner. The
+# fake scanner only answers the metadata request Harbor checks when the
+# scanner is registered; nothing is ever scanned with it.
+log "starting the fake scanner"
+kubectl --context "$kubectl_ctx" apply -f - >&2 <<'YAML'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fake-scanner
+  namespace: upstream
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr;
+    events {
+      worker_connections 64;
+    }
+    http {
+      access_log off;
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      server {
+        listen 8080;
+        location = /api/v1/metadata {
+          default_type "application/vnd.scanner.adapter.metadata+json; version=1.0";
+          return 200 '{"scanner": {"name": "fake", "vendor": "harbor-operator tests", "version": "1.0"}, "capabilities": [{"consumes_mime_types": ["application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"], "produces_mime_types": ["application/vnd.scanner.adapter.vuln.report.harbor+json; version=1.0"]}], "properties": {}}';
+        }
+      }
+    }
+YAML
+kubectl --context "$kubectl_ctx" apply -f - >&2 <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-scanner
+  namespace: upstream
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: fake-scanner}
+  template:
+    metadata:
+      labels: {app: fake-scanner}
+    spec:
+      containers:
+        - name: nginx
+          image: ${scanner_image}
+          command: ["nginx", "-g", "daemon off;", "-c", "/etc/fake-scanner/nginx.conf"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /api/v1/metadata, port: 8080}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/fake-scanner
+      volumes:
+        - name: config
+          configMap:
+            name: fake-scanner
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-scanner
+  namespace: upstream
+spec:
+  selector: {app: fake-scanner}
+  ports:
+    - port: 8080
+      targetPort: 8080
+YAML
+kubectl --context "$kubectl_ctx" -n upstream rollout status deployment/fake-scanner --timeout 5m >&2
+
+# Harbor makes its first scanner the default.
+scanners="$(curl -fsS -u "admin:${admin_password}" "${url}/api/v2.0/scanners")"
+if [[ "$scanners" != *'"uuid"'* ]]; then
+	log "registering the fake scanner"
+	curl -fsS -o /dev/null -u "admin:${admin_password}" -H 'Content-Type: application/json' \
+		-d '{"name": "fake-scanner", "url": "http://fake-scanner.upstream.svc.cluster.local:8080", "description": "answers Harbor metadata requests only"}' \
+		"${url}/api/v2.0/scanners"
+fi
 
 # A cluster made by an older version of this script has no host port for the upstream.
 upstream_host="$(docker port "${cluster}-control-plane" "${upstream_node_port}/tcp" 2>/dev/null | head -1 | sed 's/.*://' || true)"

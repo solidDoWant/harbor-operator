@@ -158,6 +158,8 @@ Fix: remove the repositories (or other content) in Harbor. The operator tries ag
 
 With `deletionPolicy: DeleteWithContents`, the operator deletes the repositories itself. The message then shows how many repositories are left. A tag that an immutability rule protects also causes `DeleteBlocked`. Remove that rule in Harbor by hand.
 
+A `HarborScanAllSchedule` shows `DeleteBlocked` with the message "No scanner is configured" when Harbor has no default scanner. Set a default scanner in Harbor. The operator tries again.
+
 ### `ContentDeletionNotAllowed`
 
 Cause: a project with `deletionPolicy: DeleteWithContents` was deleted, but its connection does not set `allowContentDeletion: true`. This is an event reason. The `Ready` condition shows `DeleteBlocked`, and its message names the connection. The operator deletes no image.
