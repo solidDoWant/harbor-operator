@@ -358,6 +358,8 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 
 	// Without a claimed ID the resource never set the schedule.
 	if schedule.Status.ScheduleID == 0 {
+		r.releasedUntouched(schedule, "this resource never set it")
+
 		return reconcile.Result{}, r.release(ctx, schedule)
 	}
 
@@ -416,6 +418,8 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 	harborKey := ownership.ScanAllScheduleKey(connection.Status.HarborIdentity)
 	if schedule.Status.HarborKey != harborKey {
 		// The claim was recorded in another Harbor; it names nothing of this resource's here.
+		r.releasedUntouched(schedule, "this resource's claim was recorded for another Harbor")
+
 		return reconcile.Result{}, r.release(ctx, schedule)
 	}
 
@@ -426,6 +430,8 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 	}
 
 	if owner == nil || owner.UID != schedule.UID {
+		r.releasedUntouched(schedule, "another resource owns it")
+
 		return reconcile.Result{}, r.release(ctx, schedule)
 	}
 
@@ -472,6 +478,13 @@ func (r *HarborScanAllScheduleReconciler) deleteFailed(ctx context.Context, sche
 	}
 
 	return reconcile.Result{}, fmt.Errorf("removing Harbor's scan-all schedule: %s", reason)
+}
+
+// releasedUntouched emits the event for a deletion that leaves Harbor's schedule alone because this resource does not
+// own it.
+func (r *HarborScanAllScheduleReconciler) releasedUntouched(schedule *harborv1alpha1.HarborScanAllSchedule, why string) {
+	r.Recorder.Eventf(schedule, nil, corev1.EventTypeNormal, harborv1alpha1.EventReasonOrphaned, "Delete",
+		"Left Harbor's scan-all schedule in place: %s", why)
 }
 
 // release removes the finalizer, leaving Harbor as it is.

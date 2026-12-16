@@ -65,6 +65,9 @@ func awaitHarborScanAllSchedule(t *testing.T, admin *harbor.Client, scheduleType
 func logEvents(t *testing.T, cl client.Client, namespace string) {
 	t.Helper()
 
+	// The recorder writes events asynchronously.
+	time.Sleep(2 * time.Second)
+
 	var list eventsv1.EventList
 	require.NoError(t, cl.List(t.Context(), &list, client.InNamespace(namespace)))
 
