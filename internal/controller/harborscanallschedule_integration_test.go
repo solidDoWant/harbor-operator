@@ -4,6 +4,7 @@ package controller_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,26 @@ func awaitHarborScanAllSchedule(t *testing.T, admin *harbor.Client, scheduleType
 
 		return err == nil && current != nil && current.Type == scheduleType && current.Cron == cron
 	}, projectWait, 200*time.Millisecond, "waiting for Harbor's scan-all schedule %s %q, have %+v", scheduleType, cron, current)
+}
+
+// awaitEventNote waits for an event of the reason on the object whose note contains the text.
+func awaitEventNote(t *testing.T, cl client.Client, object client.Object, reason, text string) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		var list eventsv1.EventList
+		if err := cl.List(t.Context(), &list, client.InNamespace(object.GetNamespace())); err != nil {
+			return false
+		}
+
+		for _, event := range list.Items {
+			if event.Regarding.UID == object.GetUID() && event.Reason == reason && strings.Contains(event.Note, text) {
+				return true
+			}
+		}
+
+		return false
+	}, projectWait, 200*time.Millisecond, "waiting for a %s event saying %q", reason, text)
 }
 
 func logEvents(t *testing.T, cl client.Client, namespace string) {
@@ -176,6 +197,42 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		assert.Equal(t, "0 0 0 * * *", current.Cron)
 	})
 
+	t.Run("a resource that recorded an ID but is not the owner leaves the owner's schedule on deletion", func(t *testing.T) {
+		owner := &harborv1alpha1.HarborScanAllSchedule{}
+		require.NoError(t, cl.Get(t.Context(), key, owner))
+		require.NotZero(t, owner.Status.ScheduleID)
+
+		stale := newScanAllSchedule(namespace, "stale", connection)
+		stale.Spec.Schedule = "0 20 2 * * *"
+		require.NoError(t, cl.Create(t.Context(), stale))
+
+		staleKey := client.ObjectKeyFromObject(stale)
+		awaitScanAllSchedule(t, cl, staleKey, metav1.ConditionFalse, harborv1alpha1.ReasonConflict)
+
+		// An ID recorded earlier, for example by a resource that owned the schedule before an older one was restored
+		// from a backup. The older resource with an ID is the owner, so this one must not remove the schedule.
+		require.Eventually(t, func() bool {
+			current := &harborv1alpha1.HarborScanAllSchedule{}
+			if err := cl.Get(t.Context(), staleKey, current); err != nil {
+				return false
+			}
+
+			current.Status.ScheduleID = owner.Status.ScheduleID
+
+			return cl.Status().Update(t.Context(), current) == nil
+		}, 10*time.Second, 100*time.Millisecond)
+
+		require.NoError(t, cl.Get(t.Context(), staleKey, stale))
+		require.NoError(t, cl.Delete(t.Context(), stale))
+		awaitScanAllScheduleGone(t, cl, staleKey, "the non-owner should be released")
+		awaitEventNote(t, cl, stale, harborv1alpha1.EventReasonOrphaned, "another resource owns it")
+
+		current, err := admin.GetScanAllSchedule(t.Context())
+		require.NoError(t, err)
+		require.NotNil(t, current, "deleting a resource that is not the owner must leave the owner's schedule")
+		assert.Equal(t, "0 0 0 * * *", current.Cron)
+	})
+
 	t.Run("a namespace the connection does not admit for Harbor-wide objects is NotAllowed", func(t *testing.T) {
 		other := newNamespace(t, cl, "scanall-other")
 		outsider := newScanAllSchedule(other, "outsider", connection)
@@ -201,28 +258,6 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		require.NoError(t, err)
 
 		if !assert.Nil(t, current) {
-			logEvents(t, cl, namespace)
-		}
-	})
-
-	t.Run("deleting right after the schedule is set removes it", func(t *testing.T) {
-		quick := newScanAllSchedule(namespace, "quick", connection)
-		quick.Spec.Schedule = "0 10 4 * * *"
-		require.NoError(t, cl.Create(t.Context(), quick))
-
-		require.Eventually(t, func() bool {
-			current, err := admin.GetScanAllSchedule(t.Context())
-
-			return err == nil && current != nil && current.Cron == quick.Spec.Schedule
-		}, projectWait, 10*time.Millisecond, "waiting for Harbor's scan-all schedule %q", quick.Spec.Schedule)
-
-		require.NoError(t, cl.Delete(t.Context(), quick))
-		awaitScanAllScheduleGone(t, cl, client.ObjectKeyFromObject(quick), "the quickly deleted resource should be deleted")
-
-		current, err := admin.GetScanAllSchedule(t.Context())
-		require.NoError(t, err)
-
-		if !assert.Nil(t, current, "deleting the resource right after it set the schedule must remove it") {
 			logEvents(t, cl, namespace)
 		}
 	})

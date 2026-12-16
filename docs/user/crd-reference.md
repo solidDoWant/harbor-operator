@@ -252,6 +252,7 @@ Short name: `hscan`. Category: `harbor`.
 | `status.conditions[].reason` | string | yes | reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty. |
 | `status.conditions[].status` | string | yes | status of the condition, one of True, False, Unknown. One of `True`, `False`, `Unknown`. |
 | `status.conditions[].type` | string | yes | type of condition in CamelCase or in foo.example.com/CamelCase. |
+| `status.createPending` | time |  | CreatePending is set just before the operator first writes the schedule to Harbor, and cleared once the ID is recorded or Harbor refuses the write. |
 | `status.harborKey` | string |  | HarborKey is the Harbor identity and object type this resource claims. A Harbor has one scan-all schedule. |
 | `status.observedGeneration` | integer |  | ObservedGeneration is the last generation reconciled. |
 | `status.scheduleID` | integer |  | ScheduleID is Harbor's ID of the schedule this resource last wrote. Harbor gives the schedule a new ID on every change. |

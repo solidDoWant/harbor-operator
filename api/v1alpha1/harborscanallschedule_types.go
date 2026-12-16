@@ -12,6 +12,9 @@ const (
 	ScanAllScheduleCustom = "Custom"
 )
 
+// ReasonScannerMissing is the Ready reason when Harbor refuses the scan-all schedule because it has no default scanner.
+const ReasonScannerMissing = "ScannerMissing"
+
 // HarborScanAllScheduleSpec is the desired schedule of Harbor's "scan all" job, which scans every artifact again.
 // +kubebuilder:validation:XValidation:rule="self.type != 'Custom' || (has(self.schedule) && size(self.schedule) > 0)",message="schedule is required when type is Custom"
 type HarborScanAllScheduleSpec struct {
@@ -50,6 +53,10 @@ type HarborScanAllScheduleStatus struct {
 	// HarborKey is the Harbor identity and object type this resource claims. A Harbor has one scan-all schedule.
 	// +optional
 	HarborKey string `json:"harborKey,omitempty"`
+	// CreatePending is set just before the operator first writes the schedule to Harbor, and cleared once the ID is
+	// recorded or Harbor refuses the write.
+	// +optional
+	CreatePending *metav1.Time `json:"createPending,omitempty"`
 	// ObservedGeneration is the last generation reconciled.
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`

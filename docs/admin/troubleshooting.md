@@ -110,6 +110,12 @@ Cause: this is the reason of the `ReferenceResolved` condition when the referenc
 
 Fix: nothing. If `Ready` is not `True`, look at its reason instead.
 
+### `ScannerMissing`
+
+Cause: Harbor has no default scanner, so it refuses every request about the scan-all schedule of a `HarborScanAllSchedule`. The message is Harbor's: "no scanner is configured, it's not possible to scan".
+
+Fix: set a default scanner in Harbor, under Interrogation Services. The operator tries again.
+
 ### `ProjectNotReady`
 
 Cause: a robot or policy waits for its project to exist in Harbor, or the project is itself in error.
@@ -158,7 +164,7 @@ Fix: remove the repositories (or other content) in Harbor. The operator tries ag
 
 With `deletionPolicy: DeleteWithContents`, the operator deletes the repositories itself. The message then shows how many repositories are left. A tag that an immutability rule protects also causes `DeleteBlocked`. Remove that rule in Harbor by hand.
 
-A `HarborScanAllSchedule` shows `DeleteBlocked` with the message "No scanner is configured" when Harbor has no default scanner. Set a default scanner in Harbor. The operator tries again.
+A `HarborScanAllSchedule` that is deleted while Harbor has no default scanner shows `DeleteBlocked` with Harbor's message "no scanner is configured, it's not possible to scan". Set a default scanner in Harbor, or set `deletionPolicy: Orphan` on the resource. With `Orphan`, the deletion finishes and the schedule stays in Harbor.
 
 ### `ContentDeletionNotAllowed`
 

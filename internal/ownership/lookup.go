@@ -219,7 +219,10 @@ func ScanAllScheduleOwner(ctx context.Context, reader client.Reader, key string,
 		claimants = append(claimants, &list.Items[index])
 	}
 
-	return owner(ctx, claimants, func(schedule *v1alpha1.HarborScanAllSchedule) bool { return schedule.Status.ScheduleID != 0 }, admitted)
+	return owner(ctx, claimants, func(schedule *v1alpha1.HarborScanAllSchedule) bool {
+		// A write in flight is a claim too: Harbor may hold the schedule before its ID is recorded.
+		return schedule.Status.ScheduleID != 0 || schedule.Status.CreatePending != nil
+	}, admitted)
 }
 
 // RegistryIDOwner returns the HarborRegistry that owns the Harbor registry with the given ID in the Harbor at

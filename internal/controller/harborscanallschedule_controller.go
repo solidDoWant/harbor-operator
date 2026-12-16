@@ -251,6 +251,7 @@ func (r *HarborScanAllScheduleReconciler) resolve(ctx context.Context, schedule 
 	if schedule.Status.HarborKey != harborKey {
 		// An ID recorded for another Harbor identity names nothing in this one.
 		schedule.Status.ScheduleID = 0
+		schedule.Status.CreatePending = nil
 		schedule.Status.HarborKey = harborKey
 
 		if err := r.updateStatus(ctx, schedule); err != nil {
@@ -305,46 +306,43 @@ func (r *HarborScanAllScheduleReconciler) sync(ctx context.Context, state *scanA
 		return r.harborFailed(ctx, state, err)
 	}
 
-	switch {
-	case current == nil:
-		if err := state.harbor.CreateScanAllSchedule(ctx, scheduleType, cron); err != nil {
-			return r.harborFailed(ctx, state, err)
-		}
-
-		if schedule.Status.ScheduleID != 0 {
-			r.Recorder.Eventf(schedule, nil, corev1.EventTypeNormal, harborv1alpha1.EventReasonRecreated, "Create",
-				"Set Harbor's scan-all schedule %q again after it was removed in Harbor", cron)
-		} else {
-			recordCreated(r.Recorder, schedule, scanAllScheduleWhat, cron)
-		}
-	case current.Type != scheduleType || current.Cron != cron:
-		if err := state.harbor.UpdateScanAllSchedule(ctx, scheduleType, cron); err != nil {
-			return r.harborFailed(ctx, state, err)
-		}
-
-		// A schedule set before this resource claimed it is replaced, not corrected.
-		if schedule.Status.ScheduleID != 0 {
-			driftOf(schedule).count()
-		}
-
-		recordUpdated(r.Recorder, schedule, scanAllScheduleWhat, cron,
-			fieldIf(current.Type != scheduleType, "type"), fieldIf(current.Cron != cron, "schedule"))
-	}
-
 	if current == nil || current.Type != scheduleType || current.Cron != cron {
+		// Without a recorded ID, the marker lets a deletion recognise a schedule this resource set before the ID
+		// could be recorded.
+		if schedule.Status.ScheduleID == 0 && schedule.Status.CreatePending == nil {
+			schedule.Status.CreatePending = &metav1.Time{Time: time.Now().UTC().Truncate(time.Second)}
+
+			if err := r.updateStatus(ctx, schedule); err != nil {
+				return reconcile.Result{}, err
+			}
+		}
+
+		// Harbor creates the schedule when it has none, so one call covers both cases.
+		if err := state.harbor.UpdateScanAllSchedule(ctx, scheduleType, cron); err != nil {
+			// Harbor refused, so it set nothing: a schedule set later by someone else must not pass for this one.
+			if harbor.IsRefused(err) && schedule.Status.ScheduleID == 0 {
+				schedule.Status.CreatePending = nil
+			}
+
+			return r.harborFailed(ctx, state, err)
+		}
+
+		r.recordWrite(schedule, current, scheduleType, cron)
+
 		// Harbor gives the schedule a new ID on every write.
 		if current, err = state.harbor.GetScanAllSchedule(ctx); err != nil {
 			return r.harborFailed(ctx, state, err)
 		}
 	}
 
-	if current != nil && schedule.Status.ScheduleID != current.ID {
+	if current != nil && (schedule.Status.ScheduleID != current.ID || schedule.Status.CreatePending != nil) {
 		// A merge patch carries no resourceVersion, so the ID is kept even when the resource changed after it was
-		// read, for example when it was deleted right after Harbor set the schedule. A lost ID would make the
-		// deletion leave the schedule in Harbor.
+		// read, for example when it was deleted right after Harbor set the schedule.
 		patch := client.MergeFrom(schedule.DeepCopy())
 
 		schedule.Status.ScheduleID = current.ID
+		schedule.Status.CreatePending = nil
+
 		if err := r.Status().Patch(ctx, schedule, patch); err != nil {
 			return reconcile.Result{}, err
 		}
@@ -354,6 +352,26 @@ func (r *HarborScanAllScheduleReconciler) sync(ctx context.Context, state *scanA
 		"Harbor's scan-all schedule matches the spec")
 }
 
+// recordWrite records the event, and the drift metric, for a write that set Harbor's scan-all schedule. current is the
+// schedule Harbor had before the write.
+func (r *HarborScanAllScheduleReconciler) recordWrite(schedule *harborv1alpha1.HarborScanAllSchedule, current *harbor.ScanAllSchedule, scheduleType, cron string) {
+	switch {
+	case current == nil && schedule.Status.ScheduleID != 0:
+		r.Recorder.Eventf(schedule, nil, corev1.EventTypeNormal, harborv1alpha1.EventReasonRecreated, "Create",
+			"Set Harbor's scan-all schedule %q again after it was removed in Harbor", cron)
+	case current == nil:
+		recordCreated(r.Recorder, schedule, scanAllScheduleWhat, cron)
+	default:
+		// A schedule set before this resource claimed it is replaced, not corrected.
+		if schedule.Status.ScheduleID != 0 {
+			driftOf(schedule).count()
+		}
+
+		recordUpdated(r.Recorder, schedule, scanAllScheduleWhat, cron,
+			fieldIf(current.Type != scheduleType, "type"), fieldIf(current.Cron != cron, "schedule"))
+	}
+}
+
 // finalize runs once the resource is being deleted. It removes Harbor's scan-all schedule when the resource owns it and
 // its deletion policy is Delete or DeleteWithContents, then removes the finalizer.
 func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule *harborv1alpha1.HarborScanAllSchedule) (reconcile.Result, error) {
@@ -361,8 +379,8 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 		return reconcile.Result{}, nil
 	}
 
-	// Without a claimed ID the resource never set the schedule.
-	if schedule.Status.ScheduleID == 0 {
+	// Without a recorded ID or a write in flight, the resource never set the schedule.
+	if schedule.Status.ScheduleID == 0 && schedule.Status.CreatePending == nil {
 		return reconcile.Result{}, r.releaseUntouched(ctx, schedule, "this resource never set it")
 	}
 
@@ -434,6 +452,21 @@ func (r *HarborScanAllScheduleReconciler) finalize(ctx context.Context, schedule
 		return reconcile.Result{}, r.releaseUntouched(ctx, schedule, "another resource owns it")
 	}
 
+	current, err := harborClient.GetScanAllSchedule(ctx)
+	if err != nil {
+		reason, _ := harbor.MapError(err)
+		return r.deleteFailed(ctx, schedule, reason, err.Error())
+	}
+
+	if current == nil {
+		return reconcile.Result{}, r.release(ctx, schedule)
+	}
+
+	// Without a recorded ID, Harbor's schedule is this resource's only if it was set after the resource's marker.
+	if schedule.Status.ScheduleID == 0 && !isOwnCreate(schedule.Status.CreatePending, current.Created) {
+		return reconcile.Result{}, r.releaseUntouched(ctx, schedule, "it was set by someone else")
+	}
+
 	if err := harborClient.DeleteScanAllSchedule(ctx); err != nil && !harbor.IsNotFound(err) {
 		reason, _ := harbor.MapError(err)
 		return r.deleteFailed(ctx, schedule, reason, err.Error())
@@ -479,8 +512,8 @@ func (r *HarborScanAllScheduleReconciler) deleteFailed(ctx context.Context, sche
 	return reconcile.Result{}, fmt.Errorf("removing Harbor's scan-all schedule: %s", reason)
 }
 
-// releasedUntouched emits the event for a deletion that leaves Harbor's schedule alone because this resource does not
-// own it.
+// releaseUntouched removes the finalizer without changing Harbor, then records why Harbor's schedule was left in
+// place.
 func (r *HarborScanAllScheduleReconciler) releaseUntouched(ctx context.Context, schedule *harborv1alpha1.HarborScanAllSchedule, why string) error {
 	controllerutil.RemoveFinalizer(schedule, ScanAllScheduleFinalizer)
 
@@ -507,6 +540,11 @@ func (r *HarborScanAllScheduleReconciler) release(ctx context.Context, schedule 
 func (r *HarborScanAllScheduleReconciler) harborFailed(ctx context.Context, state *scanAllScheduleReconcile, err error) (reconcile.Result, error) {
 	reason, retry := harbor.MapError(err)
 	r.Wakeups.wakeIfUnavailable(client.ObjectKeyFromObject(state.connection), reason)
+
+	// Harbor answers 412 to every scan-all request when it has no default scanner.
+	if reason == harborv1alpha1.ReasonDeleteBlocked {
+		reason = harborv1alpha1.ReasonScannerMissing
+	}
 
 	if statusErr := r.setReady(ctx, state.schedule, metav1.ConditionFalse, reason, err.Error()); statusErr != nil {
 		return reconcile.Result{}, statusErr

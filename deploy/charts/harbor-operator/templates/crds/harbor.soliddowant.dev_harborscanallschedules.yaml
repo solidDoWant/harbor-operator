@@ -176,6 +176,12 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              createPending:
+                description: |-
+                  CreatePending is set just before the operator first writes the schedule to Harbor, and cleared once the ID is
+                  recorded or Harbor refuses the write.
+                format: date-time
+                type: string
               harborKey:
                 description: HarborKey is the Harbor identity and object type this
                   resource claims. A Harbor has one scan-all schedule.

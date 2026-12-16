@@ -2,6 +2,7 @@ package harbor
 
 import (
 	"context"
+	"time"
 
 	"github.com/goharbor/go-client/pkg/sdk/v2.0/client/scan_all"
 	"github.com/goharbor/go-client/pkg/sdk/v2.0/models"
@@ -18,6 +19,8 @@ type ScanAllSchedule struct {
 	Type string
 	// Cron is the Harbor cron expression with six fields (seconds first).
 	Cron string
+	// Created is when Harbor set the schedule.
+	Created time.Time
 }
 
 // scanAllScheduleFromModel returns the schedule in Harbor's answer, or nil when Harbor has none. Harbor answers null,
@@ -27,7 +30,7 @@ func scanAllScheduleFromModel(model *models.Schedule) *ScanAllSchedule {
 		return nil
 	}
 
-	return &ScanAllSchedule{ID: model.ID, Type: model.Schedule.Type, Cron: model.Schedule.Cron}
+	return &ScanAllSchedule{ID: model.ID, Type: model.Schedule.Type, Cron: model.Schedule.Cron, Created: time.Time(model.CreationTime)}
 }
 
 func scanAllScheduleModel(scheduleType, cron string) *models.Schedule {
@@ -47,16 +50,8 @@ func (c *Client) GetScanAllSchedule(ctx context.Context) (*ScanAllSchedule, erro
 	return scanAllScheduleFromModel(response.Payload), nil
 }
 
-// CreateScanAllSchedule sets the scan-all schedule. Harbor refuses it with 412 when a schedule is already set.
-//
-//harbor:permission system scan-all create
-func (c *Client) CreateScanAllSchedule(ctx context.Context, scheduleType, cron string) error {
-	_, err := c.api.ScanAll.CreateScanAllSchedule(ctx, &scan_all.CreateScanAllScheduleParams{Schedule: scanAllScheduleModel(scheduleType, cron)})
-
-	return c.fail(err)
-}
-
-// UpdateScanAllSchedule replaces the scan-all schedule.
+// UpdateScanAllSchedule sets the scan-all schedule, replacing any schedule Harbor has. With none set, Harbor creates
+// it.
 //
 //harbor:permission system scan-all update
 func (c *Client) UpdateScanAllSchedule(ctx context.Context, scheduleType, cron string) error {
