@@ -4,13 +4,13 @@ package controller_test
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	eventsv1 "k8s.io/api/events/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -47,6 +47,15 @@ func awaitScanAllSchedule(t *testing.T, cl client.Client, key client.ObjectKey, 
 	}, projectWait, 200*time.Millisecond, "waiting for Ready=%s %s, have %+v", status, reason, schedule.Status.Conditions)
 
 	return schedule
+}
+
+// awaitScanAllScheduleGone waits until the resource no longer exists, so its finalizer has run.
+func awaitScanAllScheduleGone(t *testing.T, cl client.Client, key client.ObjectKey, message string) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		return apierrors.IsNotFound(cl.Get(t.Context(), key, &harborv1alpha1.HarborScanAllSchedule{}))
+	}, projectWait, 200*time.Millisecond, message)
 }
 
 func awaitHarborScanAllSchedule(t *testing.T, admin *harbor.Client, scheduleType, cron string) {
@@ -159,7 +168,7 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		assert.Zero(t, conflicted.Status.ScheduleID)
 
 		require.NoError(t, cl.Delete(t.Context(), second))
-		awaitGone(t, cl, client.ObjectKeyFromObject(second), "the conflicting schedule should be released")
+		awaitScanAllScheduleGone(t, cl, client.ObjectKeyFromObject(second), "the conflicting schedule should be released")
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
@@ -176,7 +185,7 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		awaitScanAllSchedule(t, cl, client.ObjectKeyFromObject(outsider), metav1.ConditionFalse, harborv1alpha1.ReasonNotAllowed)
 
 		require.NoError(t, cl.Delete(t.Context(), outsider))
-		awaitGone(t, cl, client.ObjectKeyFromObject(outsider), "the outsider should be released")
+		awaitScanAllScheduleGone(t, cl, client.ObjectKeyFromObject(outsider), "the outsider should be released")
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
@@ -185,31 +194,13 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 	})
 
 	t.Run("deleting with the Delete policy removes the schedule", func(t *testing.T) {
-		before, err := admin.GetScanAllSchedule(t.Context())
-		require.NoError(t, err)
-
-		recorded := &harborv1alpha1.HarborScanAllSchedule{}
-		require.NoError(t, cl.Get(t.Context(), key, recorded))
-
 		require.NoError(t, cl.Delete(t.Context(), schedule))
-		awaitGone(t, cl, key, "the schedule resource should be deleted")
-
-		var seen []string
-
-		for range 10 {
-			current, err := admin.GetScanAllSchedule(t.Context())
-			require.NoError(t, err)
-
-			seen = append(seen, fmt.Sprintf("%+v", current))
-
-			time.Sleep(300 * time.Millisecond)
-		}
+		awaitScanAllScheduleGone(t, cl, key, "the schedule resource should be deleted")
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
 
 		if !assert.Nil(t, current) {
-			t.Logf("Harbor before deletion: %+v; resource status: %+v; Harbor after: %v", before, recorded.Status, seen)
 			logEvents(t, cl, namespace)
 		}
 	})
@@ -226,7 +217,7 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		}, projectWait, 10*time.Millisecond, "waiting for Harbor's scan-all schedule %q", quick.Spec.Schedule)
 
 		require.NoError(t, cl.Delete(t.Context(), quick))
-		awaitGone(t, cl, client.ObjectKeyFromObject(quick), "the quickly deleted resource should be deleted")
+		awaitScanAllScheduleGone(t, cl, client.ObjectKeyFromObject(quick), "the quickly deleted resource should be deleted")
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
@@ -243,7 +234,7 @@ func TestScanAllScheduleIsSetCorrectedAndRemoved(t *testing.T) {
 		awaitScanAllSchedule(t, cl, client.ObjectKeyFromObject(orphaned), metav1.ConditionTrue, harborv1alpha1.ReasonReady)
 
 		require.NoError(t, cl.Delete(t.Context(), orphaned))
-		awaitGone(t, cl, client.ObjectKeyFromObject(orphaned), "the orphaned schedule resource should be deleted")
+		awaitScanAllScheduleGone(t, cl, client.ObjectKeyFromObject(orphaned), "the orphaned schedule resource should be deleted")
 
 		current, err := admin.GetScanAllSchedule(t.Context())
 		require.NoError(t, err)
