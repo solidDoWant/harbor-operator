@@ -26,7 +26,7 @@ chart_version="$($versions get "$harbor_minor" chartVersion)"
 extra_values="$($versions get "$harbor_minor" values)"
 node_port=30002
 upstream_node_port=30005
-upstream_image="ghcr.io/distribution/distribution:3.1.2@sha256:d106962e6fe3fa69c178cec77eeeee5edb626b8df6535b7bd6b95e658a0a5ca9"
+upstream_image="ghcr.io/distribution/distribution:3.1.5@sha256:93f96e7500eb57652d2c7cdeb70dd7616c50ba8ddac1d07776862217a976a3cc"
 # Harbor's own nginx (values.yaml) serves the fake scanner's metadata.
 scanner_image="mirror.gcr.io/goharbor/nginx-photon:v2.15.5@sha256:b713892116929b074ee6bef656ac9246218f01b5ac88fd08f5468e7d4e83fe79"
 admin_password="Harbor12345"
